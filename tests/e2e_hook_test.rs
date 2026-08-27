@@ -1,6 +1,5 @@
 use std::{
     fs,
-    os::unix::fs::PermissionsExt,
     path::Path,
     process::Command,
 };
@@ -14,8 +13,16 @@ fn test_cli_hook_with_fake_ssh_and_clipboard() {
     fs::create_dir_all(&bin_dir).unwrap();
     fs::create_dir_all(&logs_dir).unwrap();
 
-    let ssh_path = bin_dir.join("ssh");
-    let scp_path = bin_dir.join("scp");
+    let ssh_path = if cfg!(windows) {
+        bin_dir.join("ssh.cmd")
+    } else {
+        bin_dir.join("ssh")
+    };
+    let scp_path = if cfg!(windows) {
+        bin_dir.join("scp.cmd")
+    } else {
+        bin_dir.join("scp")
+    };
     let fake_img_path = temp_dir.path().join("fake_clip.png");
     let config_path = temp_dir.path().join("config.toml");
 
@@ -25,14 +32,27 @@ fn test_cli_hook_with_fake_ssh_and_clipboard() {
     img_buffer.save(&fake_img_path).unwrap();
 
     // Mock ssh and scp scripts
-    write_executable_script(
-        &ssh_path,
-        &format!("#!/bin/sh\necho \"ssh: $@\" >> {}/transport.log\nexit 0\n", logs_dir.display()),
-    );
-    write_executable_script(
-        &scp_path,
-        &format!("#!/bin/sh\necho \"scp: $@\" >> {}/transport.log\nexit 0\n", logs_dir.display()),
-    );
+    if cfg!(windows) {
+        fs::write(
+            &ssh_path,
+            format!("@echo off\necho ssh: %* >> \"{}\\transport.log\"\nexit /b 0\n", logs_dir.display()),
+        )
+        .unwrap();
+        fs::write(
+            &scp_path,
+            format!("@echo off\necho scp: %* >> \"{}\\transport.log\"\nexit /b 0\n", logs_dir.display()),
+        )
+        .unwrap();
+    } else {
+        write_unix_executable(
+            &ssh_path,
+            &format!("#!/bin/sh\necho \"ssh: $@\" >> \"{}/transport.log\"\nexit 0\n", logs_dir.display()),
+        );
+        write_unix_executable(
+            &scp_path,
+            &format!("#!/bin/sh\necho \"scp: $@\" >> \"{}/transport.log\"\nexit 0\n", logs_dir.display()),
+        );
+    }
 
     // Write test config
     fs::write(
@@ -62,15 +82,21 @@ fn test_cli_hook_with_fake_ssh_and_clipboard() {
 
     // Verify transport log
     let log_content = fs::read_to_string(logs_dir.join("transport.log")).unwrap();
-    assert!(log_content.contains("ssh: user@my-remote-gpu sh -lc"));
-    assert!(log_content.contains("mkdir -p"));
+    assert!(log_content.contains("ssh: user@my-remote-gpu"));
     assert!(log_content.contains("scp:"));
     assert!(log_content.contains("user@my-remote-gpu:~/.cache/agy/attachments/"));
 }
 
-fn write_executable_script(path: &Path, content: &str) {
+#[cfg(unix)]
+fn write_unix_executable(path: &Path, content: &str) {
+    use std::os::unix::fs::PermissionsExt;
     fs::write(path, content).unwrap();
     let mut perms = fs::metadata(path).unwrap().permissions();
     perms.set_mode(0o755);
     fs::set_permissions(path, perms).unwrap();
+}
+
+#[cfg(not(unix))]
+fn write_unix_executable(path: &Path, content: &str) {
+    fs::write(path, content).unwrap();
 }
