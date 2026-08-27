@@ -45,6 +45,16 @@ cargo install --path .
 
 ---
 
+## Remote Server Requirements (Zero Setup)
+
+`agclip` is built with a **client-only architecture**:
+- **0 Remote Daemons**: No background services or agents need to run on your remote machine.
+- **0 Remote Binary Installation**: You do **NOT** need to install `agclip`, compilers, or runtimes on the remote server.
+- **No Root / Sudo Required**: Works with standard unprivileged user accounts out of the box.
+- **Universal Linux Compatibility**: Uses standard POSIX tools (`mkdir`, `sh`, `find`) and standard OpenSSH/SCP file transport.
+
+---
+
 ## Quick Start
 
 ### 1. One-Time Setup (on your local machine)
